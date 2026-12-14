@@ -1,3 +1,4 @@
+import { resolveForum } from '../services/forum.js';
 import { q, tx } from '../database/client.js';
 import { cf } from '../integrations/cloudflare.js';
 import { domain, refresh } from '../services/domains.js';
@@ -6,14 +7,20 @@ import { catalog, reply } from '../ui/panels.js';
 const ops = new Set((process.env.OPERATOR_IDS || '').split(',').map(x => x.trim()));
 export async function handleAdmin(bot, i, sub, id) { if (!ops.has(i.user.id) || !i.memberPermissions?.has('Administrator'))
     throw Error('Akses operator diperlukan.'); if (sub === 'add') {
-    const name = i.options.getString('domain').toLowerCase().trim(), zone = i.options.getString('zone'), forum = i.options.getChannel('forum');
-    if (!/^[a-f0-9]{32}$/.test(zone))
-        throw Error('Zone ID invalid.');
-    const z = await cf('/zones/' + zone);
-    if (z.name !== name)
-        throw Error('Zone tidak cocok.');
-    const d = (await q('INSERT INTO domains(guild,name,zone,forum,enabled) VALUES($1,$2,$3,$4,false) RETURNING *', [i.guildId, name, zone, forum.id])).rows[0];
-    const thread = await forum.threads.create({ name, message: catalog({ ...d, enabled: true }) });
+    const name = i.options.getString('domain', true).toLowerCase().trim();
+    const forum = await resolveForum(bot, i);
+    const zones = await cf('/zones?name=' + encodeURIComponent(name));
+    const z = zones.find(item => item.name === name && item.status === 'active');
+    if (!z) throw Error('Domain aktif tidak ditemukan dalam cakupan token Cloudflare.');
+    const d = (await q('INSERT INTO domains(guild,name,zone,forum,enabled) VALUES($1,$2,$3,$4,false) RETURNING *', [i.guildId, name, z.id, forum.id])).rows[0];
+    let thread;
+    try {
+        thread = await forum.threads.create({ name, message: catalog({ ...d, enabled: true }) });
+    } catch (error) {
+        // Keep the disabled row if the outcome is uncertain; never publish duplicates blindly.
+        console.error('Forum creation failed', error);
+        throw Error('Gagal membuat post forum. Domain tersimpan nonaktif (#' + d.id + '). Periksa log dan forum sebelum menghapus domain atau mencoba ulang.');
+    }
     await q('UPDATE domains SET thread=$2,enabled=true WHERE id=$1', [d.id, thread.id]);
     return await reply(i, 'Domain Added', name);
 } if (sub === 'list' || sub === 'pending') {
@@ -34,6 +41,7 @@ export async function handleAdmin(bot, i, sub, id) { if (!ops.has(i.user.id) || 
     return await reply(i, 'Domain Removed', d.name);
 } if (sub === 'enable' || sub === 'disable') {
     const enabled = sub === 'enable';
+    if (enabled && !d.thread) throw Error('Domain belum memiliki post forum. Hapus domain kosong lalu tambahkan ulang setelah memeriksa forum.');
     await q('UPDATE domains SET enabled=$2 WHERE id=$1', [id, enabled]);
     await refresh(bot, { ...d, enabled });
     return await reply(i, 'Domain Updated', d.name);
