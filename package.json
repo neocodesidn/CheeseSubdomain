@@ -1,0 +1,18 @@
+{
+  "name": "free-subdomain-bot",
+  "version": "0.2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test",
+    "register": "node scripts/register.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.22.1",
+    "pg": "^8.13.0",
+    "dotenv": "^16.4.7"
+  }
+}

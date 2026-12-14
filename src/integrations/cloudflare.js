@@ -1,0 +1,2 @@
+export async function cf(path, method = 'GET', body) { const r = await fetch('https://api.cloudflare.com/client/v4' + path, { method, headers: { Authorization: 'Bearer ' + process.env.CLOUDFLARE_TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) }); const j = await r.json(); if (!r.ok || !j.success)
+    throw Error('Cloudflare request failed (' + r.status + ').'); return j.result; }
