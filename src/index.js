@@ -1,9 +1,2 @@
-import 'dotenv/config';
-import { Client, GatewayIntentBits } from 'discord.js';
-import { initializeDatabase } from './database/client.js';
-import { registerInteractions } from './events/interaction-create.js';
-await initializeDatabase();
-const bot = new Client({ intents: [GatewayIntentBits.Guilds] });
-registerInteractions(bot);
-bot.once('ready', () => console.log('Bot ready'));
-await bot.login(process.env.DISCORD_TOKEN);
+import 'dotenv/config';import {Client,GatewayIntentBits,MessageFlags} from 'discord.js';import {initializeDatabase} from './database/client.js';import {loadPlugins} from './core/loader.js';import {panel,reply} from './core/ui.js';
+await initializeDatabase();const plugins=await loadPlugins();const bot=new Client({intents:[GatewayIntentBits.Guilds]});bot.on('interactionCreate',async i=>{if(!i.guildId)return;const p=plugins.find(p=>p.match?.(i));if(!p)return;try{if(!p.modal?.(i))await i.deferReply({flags:MessageFlags.Ephemeral});await p.run(i,bot);}catch(e){console.error(e.message);const msg=e.code==='23505'?'Name already exists':e.message?.slice(0,250)||'Operation failed';if(i.deferred||i.replied)await reply(i,'Error',msg).catch(()=>{});else await i.reply({...panel('Error',msg),flags:MessageFlags.Ephemeral|MessageFlags.IsComponentsV2}).catch(()=>{});}});bot.once('ready',()=>{for(const p of plugins)p.start?.(bot);console.log('Bot ready');});await bot.login(process.env.DISCORD_TOKEN);

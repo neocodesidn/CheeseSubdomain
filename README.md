@@ -7,3 +7,5 @@ MVP limitations: no automatic recovery worker, audit log, edit target, abuse rep
 
 ## Architecture
 See [architecture](docs/ARCHITECTURE.md).
+
+See docs/BETA.md before deployment. This is a staging beta.
